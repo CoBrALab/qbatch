@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 import argparse
+from datetime import datetime
 import math
 import os
 from importlib.metadata import version
@@ -11,6 +12,7 @@ import fnmatch
 import errno
 from io import open
 from textwrap import dedent
+from uuid import uuid4
 
 
 def _setupVars():
@@ -334,6 +336,7 @@ def qbatchDriver(**kwargs):
     ncores = kwargs.get('cores')
     ppj = kwargs.get('ppj')
     job_name = kwargs.get('jobname')
+    explicit_job_name = bool(job_name)
     mem = kwargs.get('mem') != '0' and kwargs.get('mem') or None
     queue = kwargs.get('queue')
     verbose = kwargs.get('verbose')
@@ -387,6 +390,12 @@ def qbatchDriver(**kwargs):
     else:
         task_list = kwargs.get('task_list')
         job_name = job_name or 'qbatchDriver'
+
+    if not explicit_job_name:
+        # Preserve the readable input-derived prefix while avoiding overwriting
+        # earlier job scripts, including submissions in the same second.
+        timestamp = datetime.now().strftime('%Y%m%d-%H%M%S')
+        job_name = '{0}-{1}-{2}'.format(job_name, timestamp, uuid4().hex[:12])
 
     # Drop commented out lines
     task_list[:] = [x for x in task_list if not x.startswith('#')]
@@ -668,7 +677,8 @@ def qbatchParser(args=None):
         (useful to make use of hyper-threading on some systems)""")
     parser.add_argument(
         "-N", "--jobname", action="store", type=unicode_str,
-        help="""Set job name (defaults to name of command file, or STDIN)""")
+        help="""Set job name (defaults to the command file name, command, or
+        STDIN, with a timestamp and unique suffix)""")
     parser.add_argument(
         "--mem", default=MEM,
         help="""Memory required for each job (e.g. --mem 1G).  This value will

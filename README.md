@@ -92,8 +92,9 @@ optional arguments:
                         to make use of hyper-threading on some systems)
                         (default: 1)
   -N JOBNAME, --jobname JOBNAME
-                        Set job name (defaults to name of command file, or
-                        STDIN) (default: None)
+                        Set job name (defaults to the command file name,
+                        command, or STDIN, with a timestamp and unique
+                        suffix) (default: None)
   --mem MEM             Memory required for each job (e.g. --mem 1G). This
                         value will be set on each variable specified in
                         --memvars. To not set any memory requirement, set this
