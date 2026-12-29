@@ -226,3 +226,58 @@ def test_run_qbatch_slurm_dryrun_threads_per_command():
     p.communicate()
     assert p.returncode == 0
     assert _threads_in_script(os.path.join(tempdir, 'test_threads_single.0')) == 12
+
+
+def test_default_job_name_preserves_previous_run(tmp_path, monkeypatch):
+    from qbatch import qbatch as module
+
+    # Dry runs generate scripts without executing commands. Avoid requiring
+    # GNU parallel or a cluster scheduler on the testing machine.
+    monkeypatch.setattr(module, 'which', lambda program: program)
+
+    # Force both submissions to have the same timestamp.
+    from datetime import datetime
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls):
+            return cls(2026, 1, 2, 3, 4, 5)
+
+    monkeypatch.setattr(module, 'datetime', FixedDatetime)
+    command_file = tmp_path / 'commands.txt'
+    script_folder = tmp_path / 'scripts'
+    args = ['--dryrun', '--system', 'container', '--env', 'none',
+            '--workdir', str(tmp_path), '--script-folder', str(script_folder),
+            str(command_file)]
+
+    command_file.write_text('echo first\n', encoding='utf-8')
+    module.qbatchParser(args)
+    first, = script_folder.glob('commands.txt*.joblist')
+    first_contents = first.read_text(encoding='utf-8')
+
+    command_file.write_text('echo second\n', encoding='utf-8')
+    module.qbatchParser(args)
+
+    joblists = list(script_folder.glob('commands.txt*.joblist'))
+    assert len(joblists) == 2
+    assert all(path.name.startswith('commands.txt-20260102-030405-')
+               for path in joblists)
+    assert first.read_text(encoding='utf-8') == first_contents
+    second, = [path for path in joblists if path != first]
+    assert 'echo second' in second.read_text(encoding='utf-8')
+    assert all(path.with_suffix('.meta').exists() for path in joblists)
+
+
+def test_explicit_job_name_is_unchanged(tmp_path, monkeypatch):
+    from qbatch import qbatch as module
+
+    monkeypatch.setattr(module, 'which', lambda program: program)
+    command_file = tmp_path / 'commands.txt'
+    command_file.write_text('echo hi\n', encoding='utf-8')
+    script_folder = tmp_path / 'scripts'
+    module.qbatchParser(['--dryrun', '--system', 'container', '--env', 'none',
+                         '--workdir', str(tmp_path), '--script-folder',
+                         str(script_folder), '-N', 'explicit', str(command_file)])
+
+    assert sorted(path.name for path in script_folder.iterdir()) == [
+        'explicit.joblist', 'explicit.meta']
